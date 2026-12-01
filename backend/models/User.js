@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-const User = new mongoose.Schema(
+const userSchema = new mongoose.Schema(
   {
     fullName: {
       type: String,
@@ -18,7 +18,9 @@ const User = new mongoose.Schema(
       type: String,
       required: [true, "Vui lòng nhập mật khẩu"],
       minlength: [6, "Mật khẩu phải có ít nhất 6 ký tự"],
+      select: false,
     },
+
     phone: {
       type: String,
       required: [true, "Vui lòng nhập số điện thoại"],
