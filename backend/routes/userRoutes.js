@@ -22,6 +22,6 @@ router.put("/me", protect, updateMe);
 //Chi admin
 router.get("/", protect, adminOnly, getUsers);
 router.get("/:id", protect, adminOnly, getUserById);
-router.delete("/:id", protext, adminOnly, deleteUser);
+router.delete("/:id", protect, adminOnly, deleteUser);
 
 export default router;

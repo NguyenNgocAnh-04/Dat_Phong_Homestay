@@ -11,10 +11,10 @@ const generateToken = (user) =>
 //Dang ky (POST /api/users/register)
 export const register = async(req, res) => {
     try{
-        const {fullname, email, password, phone } = req.body;
+        const {fullName, email, password, phone } = req.body;
 
         //Xac thuc dau vao
-        if (!fullname || !email || !password){
+        if (!fullName || !email || !password){
             return res.status(400).json({message: "Vui lòng nhập full name, email, password"});
 
         }
@@ -30,13 +30,14 @@ export const register = async(req, res) => {
 
         //Ma hoa password
         const hashed = await bcrypt.hash(password, 10);
-        const user = await User.create({ fullname, email, password: hashed, phone });
+        const user = await User.create({ fullName, email, password: hashed, phone, });
 
         res.status(201).json({
             message: "Đăng ký thành công",
             data: {
-                user: {_id: user._id, fullname: user.fullname, email: user.email, role: user.role},
+                user: {_id: user._id, fullName: user.fullName, email: user.email, role: user.role},
             },
+            token: generateToken(user),
 
         });
 
@@ -54,7 +55,7 @@ export const login = async (req, res) => {
         }
         
         //select password do dang bi an
-        const user = await User.findOne({email }).select("+password");s
+        const user = await User.findOne({email }).select("+password");
         if (!user) {
             return res.status(401).json({message: "Email hoặc mật khẩu không đúng"});
 
@@ -68,9 +69,10 @@ export const login = async (req, res) => {
         res.json({
             message: "Đăng nhập thành công",
             data: {
-                user: { _id: user._id, fullname: user.fullname, email: user.email, role: user.role },
+                user: { _id: user._id, fullName: user.fullName, email: user.email, role: user.role },
                 token: generateToken(user),
             },
+            token: generateToken(user),
         });
    
     } catch (err){
@@ -78,14 +80,27 @@ export const login = async (req, res) => {
     }
 
 };
+//Xem profile(GET /api/users/me)
+export const getMe = async (req, res) => {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ message: "Không tìm thấy người dùng" });
+    }
+    res.json({ data: user });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
 
 //Cap nhat profile(PUT / api/users/me)
 export const updateMe = async (req, res) => {
     try {
-        const{name, phone, password } = req.body;
+        const{fullName, phone, password } = req.body;
         const updates = {};
 
-        if (name) updates.name = name;
+        if (fullName) updates.fullName = fullName;
         if (phone) updates.phone = phone;
         if (password) {
             if (password.length < 6){
