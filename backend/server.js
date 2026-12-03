@@ -6,9 +6,12 @@ import { connectDB } from "./config/db.js";
 import { sendSuccess } from "./utils/response.js";
 import { notFound, errorMiddleware } from "./middlewares/errorMiddleware.js";
 import userRoutes from "./routes/userRoutes.js";
+import roomRoutes from "./routes/roomRoutes.js";
+import bookingRoutes from "./routes/bookingRoutes.js";
 
 dotenv.config();
-
+import dns from "dns";
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
 const app = express();
 
 app.use(
@@ -27,6 +30,8 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.use("/api/users", userRoutes);
+app.use("/api/rooms", roomRoutes);
+app.use("/api/bookings", bookingRoutes);
 
 app.use(notFound);
 app.use(errorMiddleware);
