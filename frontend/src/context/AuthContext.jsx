@@ -1,27 +1,35 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+
 
 const AuthContext = createContext(null);
 
 const getStoredUser = () => {
   try {
-    return JSON.parse(localStorage.getItem("user"));
+    const raw = localStorage.getItem("user");
+    return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 };
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(getStoredUser());
+  const [user, setUser] = useState(getStoredUser);
+  
+  useEffect(() => {
+    const handleExpired = () => setUser(null);
+    window.addEventListener("auth:expired", handleExpired);
+    return () => window.removeEventListener("auth:expired", handleExpired);
+  }, []);
 
-  const login = ({ user, token }) => {
-    localStorage.setItem("token", token);
-    localStorage.setItem("user", JSON.stringify(user));
-    setUser(user);
+  const login = ({ user: nextUser, token }) => {
+    if (token) localStorage.setItem("token", token);
+    if (nextUser) localStorage.setItem("user", JSON.stringify(nextUser));
+    setUser(nextUser || null);
   };
 
-  const updateUser = (newUser) => {
-    localStorage.setItem("user", JSON.stringify(newUser));
-    setUser(newUser);
+  const updateUser = (nextUser) => {
+    localStorage.setItem("user", JSON.stringify(nextUser));
+    setUser(nextUser);
   };
 
   const logout = () => {
