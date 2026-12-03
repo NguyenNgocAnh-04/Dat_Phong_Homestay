@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
-import api from "../api/axios";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { userApi } from "../api/userApi";
 import { useAuth } from "../context/AuthContext";
 
 export default function Login() {
@@ -13,18 +13,18 @@ export default function Login() {
   const from = location.state?.from?.pathname || "/";
 
   const handleChange = (e) =>
-    setForm({ ...form, [e.target.name]: e.target.value });
+    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
-      const res = await api.post("/users/login", form);
-      login(res.data.data);          // { user, token }
+      const res = await userApi.login(form);
+      login(res.data);
       navigate(from, { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || "Không kết nối được server");
+      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -33,17 +33,41 @@ export default function Login() {
   return (
     <div className="auth-card">
       <h2>Đăng nhập</h2>
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       <form onSubmit={handleSubmit}>
-        <input name="email" type="email" placeholder="Email"
-               value={form.email} onChange={handleChange} required />
-        <input name="password" type="password" placeholder="Mật khẩu"
-               value={form.password} onChange={handleChange} required />
-        <button disabled={loading}>
+        <label>
+          Email
+          <input
+            name="email"
+            type="email"
+            placeholder="you@example.com"
+            value={form.email}
+            onChange={handleChange}
+            required
+          />
+        </label>
+        <label>
+          Mật khẩu
+          <input
+            name="password"
+            type="password"
+            placeholder="Nhập mật khẩu"
+            value={form.password}
+            onChange={handleChange}
+            required
+          />
+        </label>
+        <button type="submit" disabled={loading}>
           {loading ? "Đang xử lý..." : "Đăng nhập"}
         </button>
       </form>
-      <p>Chưa có tài khoản? <Link to="/register">Đăng ký</Link></p>
+      <p className="auth-footer">
+        Chưa có tài khoản? <Link to="/register">Đăng ký ngay</Link>
+      </p>
     </div>
   );
 }

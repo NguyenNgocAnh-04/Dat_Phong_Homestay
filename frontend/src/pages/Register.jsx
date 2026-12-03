@@ -1,11 +1,15 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import api from "../api/axios";
+import { userApi } from "../api/userApi";
 import { useAuth } from "../context/AuthContext";
 
 export default function Register() {
   const [form, setForm] = useState({
-    fullName: "", email: "", phone: "", password: "", confirm: "",
+    fullName: "",
+    email: "",
+    phone: "",
+    password: "",
+    confirm: "",
   });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -13,22 +17,27 @@ export default function Register() {
   const navigate = useNavigate();
 
   const handleChange = (e) =>
-    setForm({ ...form, [e.target.name]: e.target.value });
+    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    if (form.password.length < 6) return setError("Mật khẩu tối thiểu 6 ký tự");
-    if (form.password !== form.confirm) return setError("Mật khẩu nhập lại không khớp");
+
+    if (form.password.length < 6) {
+      return setError("Mật khẩu phải có ít nhất 6 ký tự");
+    }
+    if (form.password !== form.confirm) {
+      return setError("Mật khẩu nhập lại không khớp");
+    }
 
     setLoading(true);
     try {
-      const { confirm, ...payload } = form;   // không gửi confirm lên server
-      const res = await api.post("/users/register", payload);
-      login(res.data.data);
+      const { confirm: _confirm, ...payload } = form;
+      const res = await userApi.register(payload);
+      login(res.data);
       navigate("/");
     } catch (err) {
-      setError(err.response?.data?.message || "Không kết nối được server");
+      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -36,17 +45,73 @@ export default function Register() {
 
   return (
     <div className="auth-card">
-      <h2>Đăng ký</h2>
-      {error && <p className="error">{error}</p>}
+      <h2>Đăng ký tài khoản</h2>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       <form onSubmit={handleSubmit}>
-        <input name="fullName" placeholder="Họ tên" value={form.fullName} onChange={handleChange} required />
-        <input name="email" type="email" placeholder="Email" value={form.email} onChange={handleChange} required />
-        <input name="phone" placeholder="Số điện thoại" value={form.phone} onChange={handleChange} required />
-        <input name="password" type="password" placeholder="Mật khẩu" value={form.password} onChange={handleChange} required />
-        <input name="confirm" type="password" placeholder="Nhập lại mật khẩu" value={form.confirm} onChange={handleChange} required />
-        <button disabled={loading}>{loading ? "Đang xử lý..." : "Đăng ký"}</button>
+        <label>
+          Họ và tên
+          <input
+            name="fullName"
+            placeholder="Nguyễn Văn A"
+            value={form.fullName}
+            onChange={handleChange}
+            required
+          />
+        </label>
+        <label>
+          Email
+          <input
+            name="email"
+            type="email"
+            placeholder="you@example.com"
+            value={form.email}
+            onChange={handleChange}
+            required
+          />
+        </label>
+        <label>
+          Số điện thoại
+          <input
+            name="phone"
+            placeholder="0912345678"
+            value={form.phone}
+            onChange={handleChange}
+            required
+          />
+        </label>
+        <label>
+          Mật khẩu
+          <input
+            name="password"
+            type="password"
+            placeholder="Tối thiểu 6 ký tự"
+            value={form.password}
+            onChange={handleChange}
+            required
+          />
+        </label>
+        <label>
+          Nhập lại mật khẩu
+          <input
+            name="confirm"
+            type="password"
+            placeholder="Nhập lại mật khẩu"
+            value={form.confirm}
+            onChange={handleChange}
+            required
+          />
+        </label>
+        <button type="submit" disabled={loading}>
+          {loading ? "Đang xử lý..." : "Đăng ký"}
+        </button>
       </form>
-      <p>Đã có tài khoản? <Link to="/login">Đăng nhập</Link></p>
+      <p className="auth-footer">
+        Đã có tài khoản? <Link to="/login">Đăng nhập</Link>
+      </p>
     </div>
   );
 }
