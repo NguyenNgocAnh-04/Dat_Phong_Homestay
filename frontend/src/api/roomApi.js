@@ -1,16 +1,22 @@
-import { request } from "./client.js";
+import axiosClient from "./axiosClient";
 
-const BASE = "/api/rooms";
-const qs = (params) => {
-  const q = new URLSearchParams();
-  Object.entries(params).forEach(([k, v]) => v !== "" && v != null && q.set(k, v));
-  return q.toString();
+const cleanParams = (params = {}) => {
+  const out = {};
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== "" && value !== undefined && value !== null) {
+      out[key] = value;
+    }
+  });
+  return out;
 };
-export const getRooms = (params) => request(`${BASE}?${qs(params)}`);
-export const getMyRooms = (params) => request(`${BASE}/mine?${qs(params)}`);
-export const getAreas = () => request(`${BASE}/areas`);
-export const getRoom = (id) => request(`${BASE}/${id}`);
-export const getRoomReviews = (id) => request(`${BASE}/${id}/reviews`);
-export const createRoom = (b) => request(BASE, { method: "POST", body: JSON.stringify(b) });
-export const updateRoom = (id, b) => request(`${BASE}/${id}`, { method: "PUT", body: JSON.stringify(b) });
-export const deleteRoom = (id) => request(`${BASE}/${id}`, { method: "DELETE" });
+
+export const roomApi = {
+  getRooms: (params) => axiosClient.get("/rooms", { params: cleanParams(params) }),
+  getAdminRooms: (params) =>
+    axiosClient.get("/rooms/admin", { params: cleanParams(params) }),
+  getAreas: () => axiosClient.get("/rooms/areas"),
+  getRoom: (id) => axiosClient.get(`/rooms/${id}`),
+  createRoom: (payload) => axiosClient.post("/rooms", payload),
+  updateRoom: (id, payload) => axiosClient.put(`/rooms/${id}`, payload),
+  deleteRoom: (id) => axiosClient.delete(`/rooms/${id}`),
+};
