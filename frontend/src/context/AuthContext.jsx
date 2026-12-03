@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
-
 const AuthContext = createContext(null);
 
 const getStoredUser = () => {
@@ -14,7 +13,7 @@ const getStoredUser = () => {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(getStoredUser);
-  
+
   useEffect(() => {
     const handleExpired = () => setUser(null);
     window.addEventListener("auth:expired", handleExpired);
