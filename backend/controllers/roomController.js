@@ -1,133 +1,202 @@
-const Room = require("../models/Room");
-const Booking = require("../models/Booking");
-const Review = require("../models/Review");
-const { todayStr, isValidDate } = require("../utils/date");
+import Room from "../models/Room.js";
+import Booking from "../models/Booking.js";
+import { parseVNDate } from "../utils/date.js";
+import { httpError, sendError, sendSuccess } from "../utils/response.js";
 
-const ok = (res, status, message, data) => res.status(status).json({ success: true, message, data });
-const notFoundRes = (res) => res.status(404).json({ success: false, message: "Không tìm thấy phòng", data: null });
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const httpError = (status, message) => Object.assign(new Error(message), { statusCode: status });
-const canManage = (room, user) => user.role === "admin" || String(room.host) === user.id;
 
-const pick = (b) => {
+const ALLOWED_FIELDS = [
+  "name",
+  "description",
+  "location",
+  "address",
+  "price",
+  "maxGuests",
+  "amenities",
+  "images",
+  "status",
+];
+
+const pickRoomFields = (body = {}) => {
   const out = {};
-  ["name", "description", "price", "capacity", "location", "address", "images", "amenities", "status"].forEach((k) => {
-    if (b[k] !== undefined) out[k] = b[k];
+  ALLOWED_FIELDS.forEach((key) => {
+    if (body[key] !== undefined) out[key] = body[key];
   });
   return out;
 };
 
-async function buildFilter(q) {
-  const { keyword, location, minPrice, maxPrice, guests, checkIn, checkOut, status } = q;
+async function buildFilter(query) {
+  const { keyword, location, minPrice, maxPrice, guests, checkIn, checkOut, status } =
+    query;
   const filter = {};
-  if (keyword) {
+
+  if (keyword?.trim()) {
     const re = new RegExp(escapeRegex(keyword.trim()), "i");
-    filter.$or = [{ name: re }, { address: re }];
+    filter.$or = [{ name: re }, { location: re }, { address: re }];
   }
-  if (location) filter.location = location;
-  if (guests) filter.capacity = { $gte: Number(guests) };
-  if (status) filter.status = status;
-  if (minPrice || maxPrice) {
+
+  if (location?.trim()) {
+    filter.location = location.trim();
+  }
+
+  if (guests) {
+    const guestCount = Number(guests);
+    if (!Number.isNaN(guestCount) && guestCount > 0) {
+      filter.maxGuests = { $gte: guestCount };
+    }
+  }
+
+  if (status) {
+    filter.status = status;
+  }
+
+  if (minPrice !== undefined && minPrice !== "" || maxPrice !== undefined && maxPrice !== "") {
     filter.price = {};
-    if (minPrice) filter.price.$gte = Number(minPrice);
-    if (maxPrice) filter.price.$lte = Number(maxPrice);
+    if (minPrice !== undefined && minPrice !== "") filter.price.$gte = Number(minPrice);
+    if (maxPrice !== undefined && maxPrice !== "") filter.price.$lte = Number(maxPrice);
   }
+
   if (checkIn || checkOut) {
-    if (!isValidDate(checkIn) || !isValidDate(checkOut)) throw httpError(400, "Nhập đủ ngày nhận và ngày trả phòng hợp lệ");
-    if (checkOut <= checkIn) throw httpError(400, "Ngày trả phòng phải sau ngày nhận phòng");
-    const busy = await Booking.find({
-      status: "confirmed",
-      checkIn: { $lt: checkOut },
-      checkOut: { $gt: checkIn },
+    const inDate = parseVNDate(checkIn, "14:00:00.000");
+    const outDate = parseVNDate(checkOut, "12:00:00.000");
+    if (!inDate || !outDate) {
+      throw httpError(400, "Vui lòng nhập đầy đủ ngày nhận và ngày trả phòng hợp lệ");
+    }
+    if (outDate <= inDate) {
+      throw httpError(400, "Ngày trả phòng phải sau ngày nhận phòng");
+    }
+
+    const busyRoomIds = await Booking.find({
+      status: { $ne: "cancelled" },
+      checkIn: { $lt: outDate },
+      checkOut: { $gt: inDate },
     }).distinct("room");
-    filter._id = { $nin: busy };
+
+    filter._id = { $nin: busyRoomIds };
   }
+
   return filter;
 }
 
-async function listRooms(req, res, next, extra = {}) {
+async function listRooms(req, res, next, extraFilter = {}) {
   try {
-    const page = Math.max(parseInt(req.query.page) || 1, 1);
-    const limit = Math.min(Math.max(parseInt(req.query.limit) || 9, 1), 50);
-    const filter = { ...(await buildFilter(req.query)), ...extra };
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 9, 1), 50);
+    const filter = { ...(await buildFilter(req.query)), ...extraFilter };
+
     const sortMap = {
       newest: { createdAt: -1 },
       priceAsc: { price: 1 },
       priceDesc: { price: -1 },
-      rating: { ratingAvg: -1, ratingCount: -1 },
       name: { name: 1 },
     };
-    const total = await Room.countDocuments(filter);
-    const rooms = await Room.find(filter)
-      .populate("host", "name")
-      .sort(sortMap[req.query.sort] || sortMap.newest)
-      .skip((page - 1) * limit)
-      .limit(limit);
-    ok(res, 200, "Lấy danh sách phòng thành công", { rooms, total, page, limit, totalPages: Math.ceil(total / limit) || 1 });
+
+    const [total, rooms] = await Promise.all([
+      Room.countDocuments(filter),
+      Room.find(filter)
+        .populate("createBy", "fullName email phone")
+        .sort(sortMap[req.query.sort] || sortMap.newest)
+        .skip((page - 1) * limit)
+        .limit(limit),
+    ]);
+
+    return sendSuccess(res, 200, "Lấy danh sách phòng thành công", {
+      rooms,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(Math.ceil(total / limit), 1),
+    });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 }
 
-exports.getRooms = (req, res, next) => listRooms(req, res, next);
+export const getRooms = (req, res, next) => listRooms(req, res, next);
 
-exports.getMyRooms = (req, res, next) =>
-  listRooms(req, res, next, req.user.role === "admin" ? {} : { host: req.user.id });
+export const getAdminRooms = (req, res, next) => listRooms(req, res, next);
 
-exports.getAreas = async (req, res, next) => {
+export const getAreas = async (_req, res, next) => {
   try {
     const areas = await Room.distinct("location", { status: "available" });
-    ok(res, 200, "Lấy danh sách khu vực thành công", areas.sort((a, b) => a.localeCompare(b, "vi")));
+    return sendSuccess(
+      res,
+      200,
+      "Lấy danh sách khu vực thành công",
+      areas.sort((a, b) => a.localeCompare(b, "vi"))
+    );
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
-exports.getRoomById = async (req, res, next) => {
+export const getRoomById = async (req, res, next) => {
   try {
-    const room = await Room.findById(req.params.id).populate("host", "name phone");
-    if (!room) return notFoundRes(res);
-    ok(res, 200, "Lấy chi tiết phòng thành công", room);
+    const room = await Room.findById(req.params.id).populate(
+      "createBy",
+      "fullName email phone"
+    );
+    if (!room) {
+      return sendError(res, 404, "Không tìm thấy phòng");
+    }
+    return sendSuccess(res, 200, "Lấy chi tiết phòng thành công", room);
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
-exports.createRoom = async (req, res, next) => {
+export const createRoom = async (req, res, next) => {
   try {
-    const room = await Room.create({ ...pick(req.body), host: req.user.id });
-    ok(res, 201, "Thêm phòng thành công", room);
+    const room = await Room.create({
+      ...pickRoomFields(req.body),
+      createBy: req.user.id,
+    });
+    return sendSuccess(res, 201, "Thêm phòng thành công", room);
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
-exports.updateRoom = async (req, res, next) => {
+export const updateRoom = async (req, res, next) => {
   try {
     const room = await Room.findById(req.params.id);
-    if (!room) return notFoundRes(res);
-    if (!canManage(room, req.user)) throw httpError(403, "Bạn chỉ được sửa phòng của mình");
-    room.set(pick(req.body));
+    if (!room) {
+      return sendError(res, 404, "Không tìm thấy phòng");
+    }
+
+    room.set(pickRoomFields(req.body));
     await room.save();
-    ok(res, 200, "Cập nhật phòng thành công", room);
+
+    return sendSuccess(res, 200, "Cập nhật phòng thành công", room);
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
-exports.deleteRoom = async (req, res, next) => {
+export const deleteRoom = async (req, res, next) => {
   try {
     const room = await Room.findById(req.params.id);
-    if (!room) return notFoundRes(res);
-    if (!canManage(room, req.user)) throw httpError(403, "Bạn chỉ được xóa phòng của mình");
+    if (!room) {
+      return sendError(res, 404, "Không tìm thấy phòng");
+    }
 
-    const active = await Booking.countDocuments({ room: room._id, status: "confirmed", checkOut: { $gt: todayStr() } });
-    if (active > 0) throw httpError(400, `Phòng còn ${active} đơn đặt chưa kết thúc. Hãy chuyển sang Bảo trì thay vì xóa`);
+    const activeBookings = await Booking.countDocuments({
+      room: room._id,
+      status: { $in: ["pending", "confirmed"] },
+      checkOut: { $gt: new Date() },
+    });
+
+    if (activeBookings > 0) {
+      return sendError(
+        res,
+        400,
+        `Phòng còn ${activeBookings} đơn đặt chưa kết thúc. Hãy chuyển trạng thái sang 'unavailable' thay vì xóa`
+      );
+    }
 
     await room.deleteOne();
-    await Review.deleteMany({ room: room._id });
-    ok(res, 200, "Xóa phòng thành công", { id: room._id });
+    return sendSuccess(res, 200, "Đã xóa phòng thành công", { _id: room._id });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
