@@ -1,110 +1,138 @@
 import User from "../models/User.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken"; 
+import mongoose from "mongoose";
+import { sendError, sendSuccess } from "../utils/response.js";
+const isNonEmptyString = (v) => typeof v === "string" && v.trim().length > 0;
 
 //ham tao token giu trang thai dang nhap cho ng dung
-const generateToken = (user) =>
-    jwt.sign({id: user._id, role: user.role}, process.env.JWT_SECRET, {
+const generateToken = (user) => {
+    const secret = process.env.JWT_SECRET;
+    if(!secret){
+        throw new Error("Thiếu cấu hình JWT_SECRET trên máy chủ");
+    }
+    return jwt.sign({id: user._id, role: user.role}, secret, {
         expiresIn: process.env.JWT_EXPIRES_IN || "7d",
   });
+};
 
+
+const sanitizeUser = (user) => ({
+  _id: user._id,
+  fullName: user.fullName,
+  email: user.email,
+  phone: user.phone,
+  avatar: user.avatar || "",
+  role: user.role,
+  createdAt: user.createdAt,
+  updatedAt: user.updatedAt,
+});
 //Dang ky (POST /api/users/register)
-export const register = async(req, res) => {
+export const register = async(req, res, next) => {
     try{
-        const {fullName, email, password, phone } = req.body;
+        const {fullName, email, password, phone } = req.body || {};
 
         //Xac thuc dau vao
-        if (!fullName || !email || !password){
-            return res.status(400).json({message: "Vui lòng nhập full name, email, password"});
-
+        if (!isNonEmptyString(fullName) || !isNonEmptyString(email) || !isNonEmptyString(phone) || typeof password !== "string" || !password){
+            return sendError(res, 400, "Vui lòng nhập đầy đủ họ tên, email, số điện thoại và mật khẩu");
         }
-        if (password.length < 6){
-            return res.status(400).json({message: "Mật khẩu tối thiểu 6 kí tự"});
+        if (String(password).length < 6){
+            return sendError(res, 400, "Mật khẩu phải có ít nhất 6 ký tự");
         }
-        
         //ktra email
-        const existed = await User.findOne({email});
+        const normalizedEmail = email.trim().toLowerCase();
+        const existed = await User.findOne({email: normalizedEmail});
         if (existed) {
-            return res.status(409).json({message: "Email đã được sử dụng"});
+            return sendError(res, 409, "Email đã được sử dụng");
         }
 
         //Ma hoa password
         const hashed = await bcrypt.hash(password, 10);
-        const user = await User.create({ fullName, email, password: hashed, phone, });
+        const user = await User.create({ fullName: fullName.trim(), email: normalizedEmail, password: hashed, phone: phone.trim(), role: "user", });
 
-        res.status(201).json({
-            message: "Đăng ký thành công",
-            data: {
-                user: {_id: user._id, fullName: user.fullName, email: user.email, role: user.role},
-            },
+        return sendSuccess(res, 201, "Đăng ký thành công", {
+            user: sanitizeUser(user),
             token: generateToken(user),
-
         });
 
     } catch (err){
-        res.status(500).json({message: err.message});
+        return next(err);
     }
 };
 
 // Dang nhap (POST /api/users/login)
-export const login = async (req, res) => {
+export const login = async (req, res, next) => {
     try {
-        const {email, password} = req.body;
-        if (!email || !password) {
-            return res.status(400).json({ message: "Vui lòng nhập email và password"});
+        const {email, password} = req.body || {};
+        if (!isNonEmptyString(email) || typeof password !== "string" || !password) {
+            return sendError(res, 400, "Vui lòng nhập email và mật khẩu");
         }
         
         //select password do dang bi an
-        const user = await User.findOne({email }).select("+password");
+        const user = await User.findOne({email: email.trim().toLowerCase()}).select("+password");
         if (!user) {
-            return res.status(401).json({message: "Email hoặc mật khẩu không đúng"});
+            return sendError(res, 401, "Email hoặc mật khẩu không đúng");
 
         }
 
         const isMatch = await bcrypt.compare(password, user.password);
         if(!isMatch) {
-            return res.status(401).json({message: "Email hoặc mật khẩu không đúng"});
+            return sendError(res, 401, "Email hoặc mật khẩu không đúng");
         }
 
-        res.json({
-            message: "Đăng nhập thành công",
-            data: {
-                user: { _id: user._id, fullName: user.fullName, email: user.email, role: user.role },
-                token: generateToken(user),
-            },
+        return sendSuccess(res, 200, "Đăng nhập thành công", {
+            user: sanitizeUser(user),
             token: generateToken(user),
         });
    
     } catch (err){
-        res.status(500).json({message: err.message });
+        return next(err);
     }
 
 };
 //Xem profile(GET /api/users/me)
-export const getMe = async (req, res) => {
+export const getMe = async (req, res, next) => {
   try {
-    const userId = req.user?._id || req.user?.id;
-    const user = await User.findById(userId);
+    const user = await User.findById(req.user.id);
     if (!user) {
-      return res.status(404).json({ message: "Không tìm thấy người dùng" });
+      return sendError(res, 404, "Không tìm thấy người dùng");
     }
-    res.json({ data: user });
+    return sendSuccess(res, 200, "Lấy thông tin cá nhân thành công", sanitizeUser(user));
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return next(err);
   }
 };
 
 //Cap nhat profile(PUT / api/users/me)
-export const updateMe = async (req, res) => {
+export const updateMe = async (req, res, next) => {
     try {
-        const{fullName, phone, password } = req.body;
+        const { fullName, phone, avatar, password } = req.body || {};
         const updates = {};
 
-        if (fullName) updates.fullName = fullName;
-        if (phone) updates.phone = phone;
-        if (password) {
-            if (password.length < 6){
-                return res.status(400).json({ message: "Mật khẩu tối thiểu 6 kí tự"});
+        if (fullName !== undefined) {
+            if (!isNonEmptyString(fullName)) {
+                return sendError(res, 400, "Họ tên không được để trống");
+            }
+            updates.fullName = fullName.trim();
+        }
+
+        if (phone !== undefined) {
+            if (!isNonEmptyString(phone)) {
+                return sendError(res, 400, "Số điện thoại không được để trống");
+            }
+            updates.phone = phone.trim();
+        }
+
+        if (avatar !== undefined) {
+            if (typeof avatar !== "string") {
+                return sendError(res, 400, "Avatar không hợp lệ");
+            }
+            updates.avatar = avatar.trim();
+        }
+
+        if (password !== undefined && password !== "") {
+            if (typeof password !== "string" || password.length < 6) {
+                return sendError(res, 400, "Mật khẩu phải có ít nhất 6 ký tự");
             }
             updates.password = await bcrypt.hash(password, 10);
         }
@@ -113,43 +141,78 @@ export const updateMe = async (req, res) => {
             new: true,
             runValidators: true,
         });
-        res.json({ message: "Cập nhật thành công", data: user });
+        if (!user) {
+            return sendError(res, 404, "Không tìm thấy người dùng");
+        }
+
+        return sendSuccess(res, 200, "Cập nhật thông tin thành công", sanitizeUser(user));
 
     } catch (err){
-        res.status(500).json({ message: err.message });
+        return next(err);
     }
 };
 
 // Lay danh sach user-admin (GET /api/users)
-export const getUsers = async (req, res) => {
+export const getUsers = async (req, res, next) => {
     try {
-        const users = (await User.find()).toSorted({ createdAt: -1 });
-        res.json({ data: users });
+        const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+        const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 50);
+        const filter = {};
+
+        if (req.query.keyword?.trim()) {
+            const escaped = req.query.keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const re = new RegExp(escaped, "i");
+            filter.$or = [{ fullName: re }, { email: re }, { phone: re }];
+        }
+        if (req.query.role && ["user", "admin"].includes(req.query.role)) {
+            filter.role = req.query.role;
+        }
+
+        const [users, total] = await Promise.all([
+            User.find(filter)
+                .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit),
+            User.countDocuments(filter),
+        ]);
+
+        return sendSuccess(res, 200, "Lấy danh sách người dùng thành công", {
+            users, total, page, limit, totalPages: Math.max(Math.ceil(total / limit), 1),
+        });
     } catch (err){
-        res.status(500).json({ message: err.message });
+        return next(err);
     }
 };
 
 //Lay 1 user theo ID (GET /api/users/:id)
-export const getUserById = async (req, res) => {
+export const getUserById = async (req, res, next) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return sendError(res, 400, "ID người dùng không hợp lệ");
+        }
         const user = await User.findById(req.params.id);
-        if (!user) return res.status(404).json ({ message: "Không tìm thấy user cần tìm"});
-        res.json ({ data: user });
+        if (!user) return sendError(res, 404, "Không tìm thấy người dùng");
+        return sendSuccess(res, 200, "Lấy chi tiết người dùng thành công", user);
     } catch (err) {
-        res.status(400).json({ message: "ID không hợp lệ"});
+        return next(err);
     }
 };
 
 //Xoa user(DELETE /api/users/:id)
-export const deleteUser = async (req, res) => {
+export const deleteUser = async (req, res, next) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return sendError(res, 400, "ID người dùng không hợp lệ");
+        }
+        if (String(req.params.id) === String(req.user.id)) {
+            return sendError(res, 400, "Không thể tự xóa tài khoản quản trị đang đăng nhập");
+        }
         const user = await User.findByIdAndDelete(req.params.id);
-        if (!user) return res.status(404).json({ message: "KHông tìm thấy user"});
-        res.json({ message: "Đã xóa user"});
+        if (!user) return sendError(res, 404, "Không tìm thấy người dùng");
+        return sendSuccess(res, 200, "Đã xóa người dùng thành công", { _id: user._id });
 
     } catch (err){
-        res.return(400).json({ message: "ID không hợp lệ"});
+        return next(err);
     }
 };
 
