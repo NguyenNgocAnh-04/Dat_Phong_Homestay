@@ -1,32 +1,66 @@
-const mongoose = require("mongoose");
+import mongoose from "mongoose";
 
-const fail = (res, message) => res.status(400).json({ success: false, message, data: null });
+export const ROOM_STATUS = ["available", "unavailable"];
 
-exports.validateId = (req, res, next) => {
-  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, "ID không hợp lệ");
-  next();
-};
+const roomSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, "Tên phòng là bắt buộc"],
+      trim: true,
+      minlength: [2, "Tên phòng tối thiểu 2 ký tự"],
+      maxlength: [120, "Tên phòng tối đa 120 ký tự"],
+    },
+    description: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    location: {
+      type: String,
+      required: [true, "Khu vực là bắt buộc"],
+      trim: true,
+    },
+    address: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    price: {
+      type: Number,
+      required: [true, "Giá phòng là bắt buộc"],
+      min: [1, "Giá phòng phải lớn hơn 0"],
+    },
+    maxGuests: {
+      type: Number,
+      required: [true, "Số khách tối đa là bắt buộc"],
+      min: [1, "Số khách tối đa phải từ 1 trở lên"],
+    },
+    amenities: {
+      type: [String],
+      default: [],
+    },
+    images: {
+      type: [String],
+      default: [],
+    },
+    status: {
+      type: String,
+      enum: ROOM_STATUS,
+      default: "available",
+    },
+    createBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
 
-exports.validateRoom = (isUpdate = false) => (req, res, next) => {
-  const { name, price, capacity, location, status, images, amenities } = req.body;
-  const missing = (v) => v === undefined || v === null || v === "";
+roomSchema.index({ location: 1, price: 1 });
+roomSchema.index({ createBy: 1 });
 
-  if (!isUpdate || !missing(name)) {
-    if (missing(name) || String(name).trim().length < 2) return fail(res, "Tên phòng bắt buộc, tối thiểu 2 ký tự");
-  }
-  if (!isUpdate || !missing(price)) {
-    if (missing(price) || isNaN(price) || Number(price) <= 0) return fail(res, "Giá phải là số lớn hơn 0");
-  }
-  if (!isUpdate || !missing(capacity)) {
-    if (missing(capacity) || !Number.isInteger(Number(capacity)) || Number(capacity) < 1)
-      return fail(res, "Sức chứa phải là số nguyên từ 1 trở lên");
-  }
-  if (!isUpdate || location !== undefined) {
-    if (missing(location) || String(location).trim().length < 2) return fail(res, "Khu vực là bắt buộc (ví dụ: Đà Lạt)");
-  }
-  if (!missing(status) && !["available", "maintenance"].includes(status))
-    return fail(res, "Trạng thái chỉ nhận 'available' hoặc 'maintenance'");
-  if (images !== undefined && !Array.isArray(images)) return fail(res, "images phải là mảng");
-  if (amenities !== undefined && !Array.isArray(amenities)) return fail(res, "amenities phải là mảng");
-  next();
-};
+export default mongoose.model("Room", roomSchema);
