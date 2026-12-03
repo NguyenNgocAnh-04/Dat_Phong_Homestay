@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
 
+export const USER_ROLES = ["user", "admin"];
+
 const userSchema = new mongoose.Schema(
   {
     fullName: {
@@ -20,7 +22,6 @@ const userSchema = new mongoose.Schema(
       minlength: [6, "Mật khẩu phải có ít nhất 6 ký tự"],
       select: false,
     },
-
     phone: {
       type: String,
       required: [true, "Vui lòng nhập số điện thoại"],
@@ -29,10 +30,11 @@ const userSchema = new mongoose.Schema(
     avatar: {
       type: String,
       default: "",
+      trim: true,
     },
     role: {
       type: String,
-      enum: ["user", "admin"],
+      enum: USER_ROLES,
       default: "user",
     },
   },
