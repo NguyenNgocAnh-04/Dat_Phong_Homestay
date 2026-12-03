@@ -1,19 +1,25 @@
-const router = require("express").Router();
-const c = require("../controllers/roomController");
-const { getRoomReviews } = require("../controllers/reviewController");
-const { protect, authorize } = require("../middleware/auth");
-const { validateId, validateRoom } = require("../middleware/validateRoom");
+import express from "express";
+import {
+  getAreas,
+  getAdminRooms,
+  getRooms,
+  getRoomById,
+  createRoom,
+  updateRoom,
+  deleteRoom,
+} from "../controllers/roomController.js";
+import { protect, adminOnly } from "../middlewares/authMiddleware.js";
+import { validateId, validateRoom } from "../middlewares/validateRoom.js";
 
-const hostOrAdmin = authorize("host", "admin");
+const router = express.Router();
 
-router.get("/areas", c.getAreas);
-router.get("/mine", protect, hostOrAdmin, c.getMyRooms);
-router.get("/", c.getRooms);
-router.get("/:id", validateId, c.getRoomById);
-router.get("/:id/reviews", validateId, getRoomReviews);
+router.get("/areas", getAreas);
+router.get("/admin", protect, adminOnly, getAdminRooms);
+router.get("/", getRooms);
+router.get("/:id", validateId, getRoomById);
 
-router.post("/", protect, hostOrAdmin, validateRoom(false), c.createRoom);
-router.put("/:id", protect, hostOrAdmin, validateId, validateRoom(true), c.updateRoom);
-router.delete("/:id", protect, hostOrAdmin, validateId, c.deleteRoom);
+router.post("/", protect, adminOnly, validateRoom(false), createRoom);
+router.put("/:id", protect, adminOnly, validateId, validateRoom(true), updateRoom);
+router.delete("/:id", protect, adminOnly, validateId, deleteRoom);
 
-module.exports = router;
+export default router;
