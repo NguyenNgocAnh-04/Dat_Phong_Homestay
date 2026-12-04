@@ -10,8 +10,7 @@ import roomRoutes from "./routes/roomRoutes.js";
 import bookingRoutes from "./routes/bookingRoutes.js";
 
 dotenv.config();
-import dns from "dns";
-dns.setServers(["8.8.8.8", "8.8.4.4"]);
+
 const app = express();
 
 app.use(
