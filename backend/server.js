@@ -1,3 +1,4 @@
+import dns from "node:dns";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -10,6 +11,7 @@ import roomRoutes from "./routes/roomRoutes.js";
 import bookingRoutes from "./routes/bookingRoutes.js";
 
 dotenv.config();
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
 const app = express();
 
