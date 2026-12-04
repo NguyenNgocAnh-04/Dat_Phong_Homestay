@@ -1,10 +1,16 @@
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import { calcNights } from '../utils/bookingFormat';
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { calcNights } from "../utils/bookingFormat";
 
+const toMs = (value) => {
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? 0 : ms;
+};
 
-const overlaps = (a, b) => a.roomId === b.roomId && a.checkIn < b.checkOut && a.checkOut > b.checkIn;
-
+const overlaps = (a, b) =>
+  a.roomId === b.roomId &&
+  toMs(a.checkIn) < toMs(b.checkOut) &&
+  toMs(a.checkOut) > toMs(b.checkIn);
 
 const useCartStore = create(
   persist(
@@ -13,9 +19,14 @@ const useCartStore = create(
 
       addItem: (item) => {
         const nights = calcNights(item.checkIn, item.checkOut);
-        if (nights <= 0) return { ok: false, message: 'Khoảng thời gian không hợp lệ' };
+        if (nights <= 0) {
+          return { ok: false, message: "Khoảng thời gian không hợp lệ" };
+        }
         if (get().items.some((i) => overlaps(i, item))) {
-          return { ok: false, message: 'Phòng này đã có trong giỏ với khung giờ trùng nhau' };
+          return {
+            ok: false,
+            message: "Phòng này đã có trong giỏ với khung giờ trùng nhau",
+          };
         }
         const newItem = {
           ...item,
@@ -27,11 +38,19 @@ const useCartStore = create(
         return { ok: true };
       },
 
-      removeItem: (id) => set((state) => ({ items: state.items.filter((i) => i.id !== id) })),
+      removeItem: (id) =>
+        set((state) => ({
+          items: state.items.filter((i) => i.id !== id),
+        })),
+
       clear: () => set({ items: [] }),
+
       getTotal: () => get().items.reduce((sum, i) => sum + i.subtotal, 0),
     }),
-    { name: 'homestay-cart', partialize: (state) => ({ items: state.items }) }
+    {
+      name: "homestay-cart",
+      partialize: (state) => ({ items: state.items }),
+    }
   )
 );
 

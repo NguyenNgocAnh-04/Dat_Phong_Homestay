@@ -1,32 +1,41 @@
-import { useEffect, useState } from 'react';
-import { bookingApi } from '../api/bookingApi';
-import { formatVND } from '../utils/bookingFormat';
+import { useEffect, useState } from "react";
+import { bookingApi } from "../api/bookingApi";
+import { formatVND } from "../utils/bookingFormat";
 
 export default function AdminStatsPage() {
-  const [filters, setFilters] = useState({ from: '', to: '', groupBy: 'month' });
+  const [filters, setFilters] = useState({ from: "", to: "", groupBy: "month" });
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    setError('');
+    setError("");
     bookingApi
       .getStats({
         from: filters.from || undefined,
         to: filters.to || undefined,
         groupBy: filters.groupBy,
       })
-      .then((res) => alive && setStats(res.data))
-      .catch((err) => alive && setError(err.message))
-      .finally(() => alive && setLoading(false));
+      .then((res) => {
+        if (alive) setStats(res.data);
+      })
+      .catch((err) => {
+        if (alive) setError(err.message);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+
     return () => {
       alive = false;
     };
   }, [filters]);
 
-  const handleChange = (e) => setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  const handleChange = (e) =>
+    setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+
   const maxRevenue = stats ? Math.max(...stats.series.map((s) => s.revenue), 1) : 1;
 
   return (
@@ -73,11 +82,15 @@ export default function AdminStatsPage() {
           </section>
 
           {stats.series.length === 0 ? (
-            <p className="bk-empty">Chưa có đơn đã xác nhận trong khoảng thời gian này.</p>
+            <p className="bk-empty">
+              Chưa có đơn đã xác nhận trong khoảng thời gian này.
+            </p>
           ) : (
             <>
               <section className="bk-card">
-                <h2 className="bk-subtitle">Doanh thu theo {stats.groupBy === 'day' ? 'ngày' : 'tháng'}</h2>
+                <h2 className="bk-subtitle">
+                  Doanh thu theo {stats.groupBy === "day" ? "ngày" : "tháng"}
+                </h2>
                 <div className="bk-bars" role="img" aria-label="Biểu đồ doanh thu">
                   {stats.series.map((s) => (
                     <div
@@ -85,7 +98,10 @@ export default function AdminStatsPage() {
                       className="bk-bar-col"
                       title={`${s.period}: ${formatVND(s.revenue)} · ${s.bookings} đơn`}
                     >
-                      <div className="bk-bar" style={{ height: `${(s.revenue / maxRevenue) * 100}%` }} />
+                      <div
+                        className="bk-bar"
+                        style={{ height: `${(s.revenue / maxRevenue) * 100}%` }}
+                      />
                       <span>{s.period}</span>
                     </div>
                   ))}
