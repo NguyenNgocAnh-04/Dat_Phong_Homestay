@@ -1,31 +1,39 @@
-import { useCallback, useEffect, useState } from 'react';
-import { bookingApi } from '../api/bookingApi';
-import Pagination from '../components/BookingPagination';
-import StatusBadge from '../components/StatusBadge';
-import { STATUS_LABEL, formatDateTime, formatVND } from '../utils/bookingFormat';
-
+import { useCallback, useEffect, useState } from "react";
+import { bookingApi } from "../api/bookingApi";
+import Pagination from "../components/Pagination";
+import StatusBadge from "../components/StatusBadge";
+import { STATUS_LABEL, formatDateTime, formatVND } from "../utils/bookingFormat";
 
 const ACTIONS = {
   pending: [
-    { to: 'confirmed', label: 'Duyệt', className: 'bk-btn' },
-    { to: 'cancelled', label: 'Từ chối', className: 'bk-btn bk-btn--danger' },
+    { to: "confirmed", label: "Duyệt", className: "bk-btn" },
+    { to: "cancelled", label: "Từ chối", className: "bk-btn bk-btn--danger" },
   ],
-  confirmed: [{ to: 'cancelled', label: 'Hủy', className: 'bk-btn bk-btn--danger' }],
+  confirmed: [
+    { to: "cancelled", label: "Hủy", className: "bk-btn bk-btn--danger" },
+  ],
   cancelled: [],
 };
 
 export default function AdminBookingsPage() {
-  const [status, setStatus] = useState('pending');
+  const [status, setStatus] = useState("pending");
   const [page, setPage] = useState(1);
-  const [data, setData] = useState({ items: [], pagination: { page: 1, totalPages: 1, total: 0 } });
+  const [data, setData] = useState({
+    items: [],
+    pagination: { page: 1, totalPages: 1, total: 0 },
+  });
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      setError('');
-      const res = await bookingApi.getAll({ page, limit: 10, status: status || undefined });
+      setError("");
+      const res = await bookingApi.getAll({
+        page,
+        limit: 10,
+        status: status || undefined,
+      });
       setData(res.data);
     } catch (err) {
       setError(err.message);
@@ -44,11 +52,11 @@ export default function AdminBookingsPage() {
       await bookingApi.updateStatus(booking._id, to);
       load();
     } catch (err) {
-      setError(err.message); 
+      setError(err.message);
     }
   };
 
-  const customerName = (u) => u?.fullName || u?.name || u?.username || u?.email || '—';
+  const customerName = (u) => u?.fullName || u?.email || "—";
 
   return (
     <main className="bk-page">
@@ -79,7 +87,9 @@ export default function AdminBookingsPage() {
         </p>
       )}
       {loading && <p className="bk-muted">Đang tải...</p>}
-      {!loading && data.items.length === 0 && <p className="bk-empty">Không có đơn nào.</p>}
+      {!loading && data.items.length === 0 && (
+        <p className="bk-empty">Không có đơn nào.</p>
+      )}
 
       {data.items.length > 0 && (
         <div className="bk-table-wrap">
@@ -100,7 +110,7 @@ export default function AdminBookingsPage() {
               {data.items.map((b) => (
                 <tr key={b._id}>
                   <td>{customerName(b.user)}</td>
-                  <td>{b.room?.name || 'Phòng đã bị xóa'}</td>
+                  <td>{b.room?.name || "Phòng đã bị xóa"}</td>
                   <td>{formatDateTime(b.checkIn)}</td>
                   <td>{formatDateTime(b.checkOut)}</td>
                   <td>{b.guests}</td>
@@ -109,8 +119,13 @@ export default function AdminBookingsPage() {
                     <StatusBadge status={b.status} />
                   </td>
                   <td className="bk-row-actions">
-                    {ACTIONS[b.status].map((a) => (
-                      <button key={a.to} className={a.className} onClick={() => handleChange(b, a.to, a.label)}>
+                    {(ACTIONS[b.status] || []).map((a) => (
+                      <button
+                        type="button"
+                        key={a.to}
+                        className={a.className}
+                        onClick={() => handleChange(b, a.to, a.label)}
+                      >
                         {a.label}
                       </button>
                     ))}
@@ -122,7 +137,11 @@ export default function AdminBookingsPage() {
         </div>
       )}
 
-      <Pagination page={data.pagination.page} totalPages={data.pagination.totalPages} onChange={setPage} />
+      <Pagination
+        page={data.pagination.page}
+        totalPages={data.pagination.totalPages}
+        onChange={setPage}
+      />
     </main>
   );
 }

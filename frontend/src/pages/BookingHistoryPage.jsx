@@ -1,21 +1,28 @@
-import { useCallback, useEffect, useState } from 'react';
-import { bookingApi } from '../api/bookingApi';
-import Pagination from '../components/BookingPagination';
-import StatusBadge from '../components/StatusBadge';
-import { STATUS_LABEL, formatDateTime, formatVND } from '../utils/bookingFormat';
+import { useCallback, useEffect, useState } from "react";
+import { bookingApi } from "../api/bookingApi";
+import Pagination from "../components/Pagination";
+import StatusBadge from "../components/StatusBadge";
+import { STATUS_LABEL, formatDateTime, formatVND } from "../utils/bookingFormat";
 
 export default function BookingHistoryPage() {
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
-  const [data, setData] = useState({ items: [], pagination: { page: 1, totalPages: 1, total: 0 } });
+  const [data, setData] = useState({
+    items: [],
+    pagination: { page: 1, totalPages: 1, total: 0 },
+  });
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      setError('');
-      const res = await bookingApi.getAll({ page, limit: 8, status: status || undefined });
+      setError("");
+      const res = await bookingApi.getAll({
+        page,
+        limit: 8,
+        status: status || undefined,
+      });
       setData(res.data);
     } catch (err) {
       setError(err.message);
@@ -29,17 +36,18 @@ export default function BookingHistoryPage() {
   }, [load]);
 
   const handleCancel = async (booking) => {
-    if (!window.confirm('Bạn chắc chắn muốn hủy đơn đặt phòng này?')) return;
+    if (!window.confirm("Bạn chắc chắn muốn hủy đơn đặt phòng này?")) return;
     try {
-      await bookingApi.updateStatus(booking._id, 'cancelled');
+      await bookingApi.updateStatus(booking._id, "cancelled");
       load();
     } catch (err) {
       setError(err.message);
     }
   };
 
-
-  const canCancel = (b) => ['pending', 'confirmed'].includes(b.status) && new Date(b.checkIn) > new Date();
+  const canCancel = (b) =>
+    ["pending", "confirmed"].includes(b.status) &&
+    new Date(b.checkIn) > new Date();
 
   return (
     <main className="bk-page">
@@ -70,7 +78,9 @@ export default function BookingHistoryPage() {
         </p>
       )}
       {loading && <p className="bk-muted">Đang tải...</p>}
-      {!loading && data.items.length === 0 && <p className="bk-empty">Bạn chưa có đơn đặt phòng nào.</p>}
+      {!loading && data.items.length === 0 && (
+        <p className="bk-empty">Bạn chưa có đơn đặt phòng nào.</p>
+      )}
 
       {data.items.length > 0 && (
         <div className="bk-table-wrap">
@@ -91,7 +101,7 @@ export default function BookingHistoryPage() {
             <tbody>
               {data.items.map((b) => (
                 <tr key={b._id}>
-                  <td>{b.room?.name || 'Phòng đã bị xóa'}</td>
+                  <td>{b.room?.name || "Phòng đã bị xóa"}</td>
                   <td>{formatDateTime(b.checkIn)}</td>
                   <td>{formatDateTime(b.checkOut)}</td>
                   <td>{b.nights}</td>
@@ -103,7 +113,11 @@ export default function BookingHistoryPage() {
                   <td>{formatDateTime(b.createdAt)}</td>
                   <td>
                     {canCancel(b) && (
-                      <button className="bk-btn bk-btn--danger" onClick={() => handleCancel(b)}>
+                      <button
+                        type="button"
+                        className="bk-btn bk-btn--danger"
+                        onClick={() => handleCancel(b)}
+                      >
                         Hủy đơn
                       </button>
                     )}
@@ -115,7 +129,11 @@ export default function BookingHistoryPage() {
         </div>
       )}
 
-      <Pagination page={data.pagination.page} totalPages={data.pagination.totalPages} onChange={setPage} />
+      <Pagination
+        page={data.pagination.page}
+        totalPages={data.pagination.totalPages}
+        onChange={setPage}
+      />
     </main>
   );
 }
