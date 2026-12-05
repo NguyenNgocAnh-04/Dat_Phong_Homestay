@@ -1,66 +1,61 @@
 import mongoose from "mongoose";
+import { ROOM_STATUS } from "../models/Room.js";
+import { sendError } from "../utils/response.js";
 
-export const ROOM_STATUS = ["available", "unavailable"];
-
-const roomSchema = new mongoose.Schema(
-  {
-    name: {
-      type: String,
-      required: [true, "Tên phòng là bắt buộc"],
-      trim: true,
-      minlength: [2, "Tên phòng tối thiểu 2 ký tự"],
-      maxlength: [120, "Tên phòng tối đa 120 ký tự"],
-    },
-    description: {
-      type: String,
-      trim: true,
-      default: "",
-    },
-    location: {
-      type: String,
-      required: [true, "Khu vực là bắt buộc"],
-      trim: true,
-    },
-    address: {
-      type: String,
-      trim: true,
-      default: "",
-    },
-    price: {
-      type: Number,
-      required: [true, "Giá phòng là bắt buộc"],
-      min: [1, "Giá phòng phải lớn hơn 0"],
-    },
-    maxGuests: {
-      type: Number,
-      required: [true, "Số khách tối đa là bắt buộc"],
-      min: [1, "Số khách tối đa phải từ 1 trở lên"],
-    },
-    amenities: {
-      type: [String],
-      default: [],
-    },
-    images: {
-      type: [String],
-      default: [],
-    },
-    status: {
-      type: String,
-      enum: ROOM_STATUS,
-      default: "available",
-    },
-    createBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
-  },
-  {
-    timestamps: true,
+export const validateId = (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return sendError(res, 400, "ID không hợp lệ");
   }
-);
+  return next();
+};
 
-roomSchema.index({ location: 1, price: 1 });
-roomSchema.index({ createBy: 1 });
+export const validateRoom = (isUpdate = false) => (req, res, next) => {
+  const { name, price, maxGuests, location, status, images, amenities } = req.body || {};
+  const missing = (v) => v === undefined || v === null || v === "";
 
-export default mongoose.model("Room", roomSchema);
+  if (!isUpdate || !missing(name)) {
+    if (missing(name) || String(name).trim().length < 2) {
+      return sendError(res, 400, "Tên phòng là bắt buộc, tối thiểu 2 ký tự");
+    }
+  }
+
+  if (!isUpdate || !missing(price)) {
+    if (missing(price) || Number.isNaN(Number(price)) || Number(price) <= 0) {
+      return sendError(res, 400, "Giá phòng phải là số lớn hơn 0");
+    }
+  }
+
+  if (!isUpdate || !missing(maxGuests)) {
+    if (
+      missing(maxGuests) ||
+      !Number.isInteger(Number(maxGuests)) ||
+      Number(maxGuests) < 1
+    ) {
+      return sendError(res, 400, "Số khách tối đa (maxGuests) phải là số nguyên từ 1 trở lên");
+    }
+  }
+
+  if (!isUpdate || location !== undefined) {
+    if (missing(location) || String(location).trim().length < 2) {
+      return sendError(res, 400, "Khu vực là bắt buộc (ví dụ: Đà Lạt)");
+    }
+  }
+
+  if (!missing(status) && !ROOM_STATUS.includes(status)) {
+    return sendError(
+      res,
+      400,
+      `Trạng thái phòng chỉ nhận: ${ROOM_STATUS.join(" | ")}`
+    );
+  }
+
+  if (images !== undefined && !Array.isArray(images)) {
+    return sendError(res, 400, "images phải là một mảng đường dẫn");
+  }
+
+  if (amenities !== undefined && !Array.isArray(amenities)) {
+    return sendError(res, 400, "amenities phải là một mảng tiện nghi");
+  }
+
+  return next();
+};
