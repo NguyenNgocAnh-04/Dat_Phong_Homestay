@@ -26,8 +26,17 @@ const pickRoomFields = (body = {}) => {
 };
 
 async function buildFilter(query) {
-  const { keyword, location, minPrice, maxPrice, guests, checkIn, checkOut, status } =
-    query;
+  const {
+    keyword,
+    location,
+    minPrice,
+    maxPrice,
+    guests,
+    checkIn,
+    checkOut,
+    status,
+    amenities,
+  } = query;
   const filter = {};
 
   if (keyword?.trim()) {
@@ -37,6 +46,18 @@ async function buildFilter(query) {
 
   if (location?.trim()) {
     filter.location = location.trim();
+  }
+
+  if (amenities?.trim()) {
+    const list = amenities
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (list.length > 0) {
+      filter.amenities = {
+        $all: list.map((item) => new RegExp(escapeRegex(item), "i")),
+      };
+    }
   }
 
   if (guests) {
@@ -140,6 +161,23 @@ export const getRoomById = async (req, res, next) => {
       return sendError(res, 404, "Không tìm thấy phòng");
     }
     return sendSuccess(res, 200, "Lấy chi tiết phòng thành công", room);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+export const getRoomBookedDates = async (req, res, next) => {
+  try {
+    const booked = await Booking.find({
+      room: req.params.id,
+      status: { $in: ["pending", "confirmed"] },
+      checkOut: { $gt: new Date() },
+    })
+      .select("checkIn checkOut status")
+      .sort({ checkIn: 1 })
+      .lean();
+
+    return sendSuccess(res, 200, "Lấy lịch đã đặt của phòng thành công", booked);
   } catch (err) {
     return next(err);
   }

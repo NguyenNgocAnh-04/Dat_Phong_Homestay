@@ -4,6 +4,7 @@ import {
   getAdminRooms,
   getRooms,
   getRoomById,
+  getRoomBookedDates,
   createRoom,
   updateRoom,
   deleteRoom,
@@ -16,6 +17,7 @@ const router = express.Router();
 router.get("/areas", getAreas);
 router.get("/admin", protect, adminOnly, getAdminRooms);
 router.get("/", getRooms);
+router.get("/:id/booked-dates", validateId, getRoomBookedDates);
 router.get("/:id", validateId, getRoomById);
 
 router.post("/", protect, adminOnly, validateRoom(false), createRoom);

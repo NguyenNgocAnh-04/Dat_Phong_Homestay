@@ -1,289 +1,239 @@
 import { useCallback, useEffect, useState } from "react";
-import { roomApi } from "../api/roomApi";
+import { bookingApi } from "../api/bookingApi";
 import Pagination from "../components/Pagination";
-import RoomForm from "../components/RoomForm";
-import { money } from "../utils/format";
+import StatusBadge from "../components/StatusBadge";
+import ConfirmModal from "../components/ConfirmModal";
+import { TableSkeleton } from "../components/Skeleton";
+import { STATUS_LABEL, formatDateTime, formatVND } from "../utils/bookingFormat";
 
-const LIMIT = 8;
-const initialFilters = {
-  keyword: "",
-  minPrice: "",
-  maxPrice: "",
-  guests: "",
-  status: "",
-  sort: "newest",
+const ACTIONS = {
+  pending: [
+    { to: "confirmed", label: "Duyệt", className: "bk-btn bk-btn--sm", tone: "emerald" },
+    { to: "cancelled", label: "Từ chối", className: "bk-btn bk-btn--danger bk-btn--sm", tone: "danger" },
+  ],
+  confirmed: [
+    { to: "cancelled", label: "Hủy", className: "bk-btn bk-btn--danger bk-btn--sm", tone: "danger" },
+  ],
+  cancelled: [],
 };
 
-export default function AdminRoomsPage() {
-  const [filters, setFilters] = useState(initialFilters);
-  const [applied, setApplied] = useState(initialFilters);
+const STATUS_TABS = [
+  { value: "", label: "Tất cả" },
+  ...Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label })),
+];
+
+export default function AdminBookingsPage() {
+  const [status, setStatus] = useState("pending");
   const [page, setPage] = useState(1);
-  const [data, setData] = useState({ rooms: [], total: 0, totalPages: 1 });
+  const [data, setData] = useState({
+    items: [],
+    pagination: { page: 1, totalPages: 1, total: 0 },
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
-  const [editing, setEditing] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [toDelete, setToDelete] = useState(null);
+  const [pendingAction, setPendingAction] = useState(null);
+  const [busyAction, setBusyAction] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
     try {
-      const res = await roomApi.getAdminRooms({
-        ...applied,
+      const res = await bookingApi.getAll({
         page,
-        limit: LIMIT,
+        limit: 10,
+        status: status || undefined,
       });
       setData(res.data);
+      setError("");
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [applied, page]);
+  }, [page, status]);
 
   useEffect(() => {
-    load();
+    let alive = true;
+    Promise.resolve().then(() => {
+      if (alive) {
+        setLoading(true);
+        load();
+      }
+    });
+    return () => {
+      alive = false;
+    };
   }, [load]);
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(""), 2500);
+    const t = setTimeout(() => setToast(""), 2600);
     return () => clearTimeout(t);
   }, [toast]);
 
-  const setF = (k) => (e) =>
-    setFilters((prev) => ({ ...prev, [k]: e.target.value }));
-
-  const search = (e) => {
-    e.preventDefault();
-    setPage(1);
-    setApplied(filters);
-  };
-
-  const reset = () => {
-    setFilters(initialFilters);
-    setApplied(initialFilters);
-    setPage(1);
-  };
-
-  const save = async (body) => {
-    setSaving(true);
-    setError("");
+  const confirmChange = async () => {
+    if (!pendingAction) return;
+    setBusyAction(true);
     try {
-      if (editing === "new") {
-        await roomApi.createRoom(body);
-        setToast("Đã thêm phòng mới");
-      } else {
-        await roomApi.updateRoom(editing._id, body);
-        setToast("Đã cập nhật phòng");
-      }
-      setEditing(null);
+      await bookingApi.updateStatus(pendingAction.booking._id, pendingAction.to);
+      setToast(`Đã ${pendingAction.label.toLowerCase()} đơn đặt phòng`);
+      setPendingAction(null);
+      setLoading(true);
       load();
     } catch (err) {
       setError(err.message);
+      setPendingAction(null);
     } finally {
-      setSaving(false);
+      setBusyAction(false);
     }
   };
 
-  const confirmDelete = async () => {
-    try {
-      await roomApi.deleteRoom(toDelete._id);
-      setToast("Đã xóa phòng");
-      setToDelete(null);
-      if (data.rooms.length === 1 && page > 1) {
-        setPage((p) => p - 1);
-      } else {
-        load();
-      }
-    } catch (err) {
-      setError(err.message);
-      setToDelete(null);
-    }
-  };
+  const customerName = (u) => u?.fullName || u?.email || "—";
+
+  const confirmedCount = data.items.filter((b) => b.status === "confirmed").length;
+  const pendingCount = data.items.filter((b) => b.status === "pending").length;
 
   return (
-    <main className="page">
-      <header className="top">
+    <main className="bk-page">
+      <header className="bk-header">
         <div>
-          <h1>Quản lý phòng Homestay</h1>
-          <p>{data.total} phòng trên hệ thống</p>
+          <h1 className="bk-title">Quản lý đơn đặt phòng</h1>
+          <p className="bk-muted">
+            {data.pagination.total} đơn khớp bộ lọc · Kiểm tra trùng lịch tự động khi duyệt
+          </p>
         </div>
-        <button
-          type="button"
-          className="primary"
-          onClick={() => setEditing("new")}
-        >
-          Thêm phòng
-        </button>
+
+        <div className="bk-pill-tabs" role="tablist" aria-label="Bộ lọc trạng thái đơn">
+          {STATUS_TABS.map((tab) => (
+            <button
+              key={tab.value || "all"}
+              type="button"
+              role="tab"
+              aria-selected={status === tab.value}
+              className={`bk-pill-tab ${status === tab.value ? "is-active" : ""}`}
+              onClick={() => {
+                setStatus(tab.value);
+                setPage(1);
+              }}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </header>
 
-      <form className="filters" onSubmit={search}>
-        <label>
-          Từ khóa
-          <input
-            placeholder="Tên phòng, khu vực, địa chỉ"
-            value={filters.keyword}
-            onChange={setF("keyword")}
-          />
-        </label>
-        <label>
-          Giá từ
-          <input
-            type="number"
-            placeholder="0"
-            value={filters.minPrice}
-            onChange={setF("minPrice")}
-          />
-        </label>
-        <label>
-          Giá đến
-          <input
-            type="number"
-            placeholder="Không giới hạn"
-            value={filters.maxPrice}
-            onChange={setF("maxPrice")}
-          />
-        </label>
-        <label>
-          Khách tối thiểu
-          <input
-            type="number"
-            placeholder="1"
-            value={filters.guests}
-            onChange={setF("guests")}
-          />
-        </label>
-        <label>
-          Trạng thái
-          <select value={filters.status} onChange={setF("status")}>
-            <option value="">Mọi trạng thái</option>
-            <option value="available">Sẵn sàng</option>
-            <option value="unavailable">Tạm ngừng</option>
-          </select>
-        </label>
-        <label>
-          Sắp xếp
-          <select value={filters.sort} onChange={setF("sort")}>
-            <option value="newest">Mới nhất</option>
-            <option value="priceAsc">Giá tăng dần</option>
-            <option value="priceDesc">Giá giảm dần</option>
-            <option value="name">Tên A-Z</option>
-          </select>
-        </label>
-        <div className="search-actions">
-          <button className="primary" type="submit">
-            Lọc
-          </button>
-          <button className="ghost" type="button" onClick={reset}>
-            Xóa lọc
-          </button>
+      <section className="sn-kpi-grid">
+        <div className="sn-kpi-card">
+          <span>Tổng đơn đang lọc</span>
+          <strong>{data.pagination.total}</strong>
         </div>
-      </form>
+        <div className="sn-kpi-card sn-kpi-card--orange">
+          <span>Chờ duyệt (trang này)</span>
+          <strong>{pendingCount}</strong>
+        </div>
+        <div className="sn-kpi-card sn-kpi-card--emerald">
+          <span>Đã xác nhận (trang này)</span>
+          <strong>{confirmedCount}</strong>
+        </div>
+      </section>
 
       {error && (
-        <p className="banner err" role="alert">
+        <p className="bk-msg bk-msg--error" role="alert">
           {error}
         </p>
       )}
 
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Tên phòng</th>
-              <th>Khu vực</th>
-              <th>Giá / đêm</th>
-              <th>Khách tối đa</th>
-              <th>Trạng thái</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
+      {loading ? (
+        <div className="bk-card">
+          <TableSkeleton rows={5} cols={7} />
+        </div>
+      ) : data.items.length === 0 ? (
+        <p className="bk-empty">Không có đơn đặt phòng nào ở trạng thái này.</p>
+      ) : (
+        <div className="bk-table-wrap">
+          <table className="bk-table">
+            <thead>
               <tr>
-                <td colSpan="6" className="empty">
-                  Đang tải...
-                </td>
+                <th>Người đặt</th>
+                <th>Phòng</th>
+                <th>Nhận phòng</th>
+                <th>Trả phòng</th>
+                <th>Khách</th>
+                <th>Tổng tiền</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
               </tr>
-            ) : data.rooms.length === 0 ? (
-              <tr>
-                <td colSpan="6" className="empty">
-                  Chưa có phòng nào khớp. Hãy thêm phòng mới hoặc xóa bộ lọc.
-                </td>
-              </tr>
-            ) : (
-              data.rooms.map((r) => (
-                <tr key={r._id}>
-                  <td className="strong">{r.name}</td>
-                  <td>{r.location}</td>
-                  <td>{money(r.price)}</td>
-                  <td>{r.maxGuests} khách</td>
+            </thead>
+            <tbody>
+              {data.items.map((b) => (
+                <tr key={b._id}>
                   <td>
-                    <span className={`tag ${r.status}`}>
-                      {r.status === "available" ? "Sẵn sàng" : "Tạm ngừng"}
-                    </span>
+                    <strong style={{ color: "var(--navy-900)" }}>
+                      {customerName(b.user)}
+                    </strong>
+                    {b.user?.phone && (
+                      <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
+                        {b.user.phone}
+                      </div>
+                    )}
                   </td>
-                  <td className="ops">
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={() => setEditing(r)}
-                    >
-                      Sửa
-                    </button>
-                    <button
-                      type="button"
-                      className="link danger"
-                      onClick={() => setToDelete(r)}
-                    >
-                      Xóa
-                    </button>
+                  <td>{b.room?.name || "Phòng đã bị xóa"}</td>
+                  <td>{formatDateTime(b.checkIn)}</td>
+                  <td>{formatDateTime(b.checkOut)}</td>
+                  <td>{b.guests}</td>
+                  <td>
+                    <strong>{formatVND(b.totalPrice)}</strong>
+                  </td>
+                  <td>
+                    <StatusBadge status={b.status} />
+                  </td>
+                  <td className="bk-row-actions">
+                    {(ACTIONS[b.status] || []).map((a) => (
+                      <button
+                        type="button"
+                        key={a.to}
+                        className={a.className}
+                        onClick={() =>
+                          setPendingAction({
+                            booking: b,
+                            to: a.to,
+                            label: a.label,
+                            tone: a.tone,
+                          })
+                        }
+                      >
+                        {a.label}
+                      </button>
+                    ))}
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <Pagination page={page} totalPages={data.totalPages} onChange={setPage} />
-
-      {editing && (
-        <RoomForm
-          room={editing === "new" ? null : editing}
-          saving={saving}
-          onSubmit={save}
-          onCancel={() => setEditing(null)}
-        />
-      )}
-
-      {toDelete && (
-        <div className="overlay" onClick={() => setToDelete(null)}>
-          <div className="modal small" onClick={(e) => e.stopPropagation()}>
-            <h2>Xóa phòng?</h2>
-            <p>“{toDelete.name}” sẽ bị xóa vĩnh viễn.</p>
-            <div className="actions">
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => setToDelete(null)}
-              >
-                Giữ lại
-              </button>
-              <button
-                type="button"
-                className="danger-btn"
-                onClick={confirmDelete}
-              >
-                Xóa phòng
-              </button>
-            </div>
-          </div>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
+
+      <Pagination
+        page={data.pagination.page}
+        totalPages={data.pagination.totalPages}
+        onChange={(nextPage) => setPage(nextPage)}
+      />
+
+      <ConfirmModal
+        open={Boolean(pendingAction)}
+        title={pendingAction ? `${pendingAction.label} đơn đặt phòng` : ""}
+        message={
+          pendingAction
+            ? `Xác nhận ${pendingAction.label.toLowerCase()} đơn của khách "${customerName(
+                pendingAction.booking.user
+              )}" tại phòng "${pendingAction.booking.room?.name || "Homestay"}"?`
+            : ""
+        }
+        confirmLabel={pendingAction?.label || "Xác nhận"}
+        tone={pendingAction?.tone || "emerald"}
+        busy={busyAction}
+        onConfirm={confirmChange}
+        onClose={() => setPendingAction(null)}
+      />
 
       {toast && (
         <div className="toast" role="status">
