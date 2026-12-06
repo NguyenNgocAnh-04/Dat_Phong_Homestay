@@ -1,95 +1,107 @@
-import { useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { bookingApi } from "../api/bookingApi";
 import { useAuth } from "../context/AuthContext";
 import useCartStore from "../store/useCartStore";
+import AuthPromptModal from "./AuthPromptModal";
+import { CartIcon, CheckCircleIcon, SparklesIcon } from "./Icons";
 import { calcNights, formatVND, nowLocalInput, toISO } from "../utils/bookingFormat";
 
-const toLocalDatetime = (dateStr, defaultHour) =>
-  dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
-    ? `${dateStr}T${defaultHour}`
-    : "";
+const NOTE_CHIPS = [
+  "Nhận phòng sau 18:00",
+  "Cần thêm gối & chăn",
+  "Gia đình có trẻ nhỏ",
+  "Hỗ trợ gửi xe máy/ô tô",
+];
 
-export default function BookingForm({ room }) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [searchParams] = useSearchParams();
+const buildDefaultDates = (searchParams) => {
+  const qIn = searchParams.get("checkIn");
+  const qOut = searchParams.get("checkOut");
+  if (qIn && qOut && qOut > qIn) {
+    return {
+      checkIn: qIn.includes("T") ? qIn : `${qIn}T14:00`,
+      checkOut: qOut.includes("T") ? qOut : `${qOut}T12:00`,
+    };
+  }
+  const now = new Date();
+  const inDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 14, 0, 0);
+  const outDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2, 12, 0, 0);
+  const fmt = (d) => {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+      d.getHours()
+    )}:${pad(d.getMinutes())}`;
+  };
+  return { checkIn: fmt(inDate), checkOut: fmt(outDate) };
+};
+
+export default function BookingForm({ room, bookedDates = [] }) {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const addItem = useCartStore((s) => s.addItem);
 
-  const pricePerNight = room.price ?? 0;
-  const maxGuests = room.maxGuests ?? 1;
-  const isAvailable = room.status === "available";
-
-  const [form, setForm] = useState({
-    checkIn: toLocalDatetime(searchParams.get("checkIn"), "14:00"),
-    checkOut: toLocalDatetime(searchParams.get("checkOut"), "12:00"),
-    guests: searchParams.get("guests") || 1,
-    note: "",
+  const [initialRange] = useState(() => buildDefaultDates(searchParams));
+  const [checkIn, setCheckIn] = useState(initialRange.checkIn);
+  const [checkOut, setCheckOut] = useState(initialRange.checkOut);
+  const [guests, setGuests] = useState(() => {
+    const g = Number(searchParams.get("guests") || 1);
+    return g >= 1 ? Math.min(g, room?.maxGuests || 10) : 1;
   });
-  const [message, setMessage] = useState(null);
+  const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [showAuthModal, setShowAuthModal] = useState(false);
 
-  const nights = calcNights(form.checkIn, form.checkOut);
-  const total = nights * pricePerNight;
+  const nights = calcNights(checkIn, checkOut);
+  const total = nights * (room?.price || 0);
+  const unavailable = room?.status && room.status !== "available";
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setMessage(null);
-    setForm((prev) => {
-      const next = { ...prev, [name]: value };
-      if (name === "checkIn" && next.checkOut && next.checkOut <= value) {
-        next.checkOut = "";
-      }
-      return next;
+  const hasLocalConflict = useMemo(() => {
+    if (!checkIn || !checkOut || bookedDates.length === 0) return false;
+    const inMs = new Date(toISO(checkIn)).getTime();
+    const outMs = new Date(toISO(checkOut)).getTime();
+    if (!Number.isFinite(inMs) || !Number.isFinite(outMs)) return false;
+    return bookedDates.some((slot) => {
+      const sIn = new Date(slot.checkIn).getTime();
+      const sOut = new Date(slot.checkOut).getTime();
+      return sIn < outMs && sOut > inMs;
     });
+  }, [bookedDates, checkIn, checkOut]);
+
+  const toggleNoteChip = (chip) => {
+    const parts = note
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = parts.includes(chip);
+    const next = exists ? parts.filter((s) => s !== chip) : [...parts, chip];
+    setNote(next.join(", "));
   };
 
   const validate = () => {
-    if (!isAvailable) return "Phòng hiện đang tạm ngừng nhận đặt";
-    if (!form.checkIn || !form.checkOut) {
-      return "Vui lòng chọn thời gian nhận và trả phòng";
+    if (unavailable) return "Phòng hiện tạm ngừng nhận khách.";
+    if (!checkIn || !checkOut) return "Vui lòng chọn ngày nhận và trả phòng.";
+    if (nights < 1) return "Ngày trả phòng phải sau ngày nhận phòng.";
+    if (guests < 1 || guests > (room?.maxGuests || 1)) {
+      return `Số khách từ 1 đến ${room?.maxGuests}.`;
     }
-    if (new Date(form.checkOut) <= new Date(form.checkIn)) {
-      return "Thời gian trả phòng phải sau thời gian nhận phòng";
-    }
-    if (new Date(form.checkIn) < new Date()) {
-      return "Không thể chọn thời gian trong quá khứ";
-    }
-    const guests = Number(form.guests);
-    if (!Number.isInteger(guests) || guests < 1 || guests > maxGuests) {
-      return `Số khách phải từ 1 đến ${maxGuests}`;
-    }
-    return null;
+    return "";
   };
 
-  const handleAddToCart = () => {
-    const error = validate();
-    if (error) return setMessage({ type: "error", text: error });
+  const handleBookNow = async (e) => {
+    e.preventDefault();
+    setError("");
+    setSuccess("");
 
-    const result = addItem({
-      roomId: room._id,
-      roomName: room.name,
-      image: room.images?.[0] || "",
-      pricePerNight,
-      checkIn: form.checkIn,
-      checkOut: form.checkOut,
-      guests: Number(form.guests),
-      note: form.note.trim(),
-    });
-    setMessage(
-      result.ok
-        ? { type: "success", text: "Đã thêm vào giỏ đặt phòng" }
-        : { type: "error", text: result.message }
-    );
-  };
+    if (!user) {
+      setShowAuthModal(true);
+      return;
+    }
 
-  const handleBookNow = async () => {
-    const error = validate();
-    if (error) return setMessage({ type: "error", text: error });
-
-    if (!user || !localStorage.getItem("token")) {
-      navigate("/login", { state: { from: location } });
+    const msg = validate();
+    if (msg) {
+      setError(msg);
       return;
     }
 
@@ -97,109 +109,231 @@ export default function BookingForm({ room }) {
       setSubmitting(true);
       await bookingApi.create({
         room: room._id,
-        checkIn: toISO(form.checkIn),
-        checkOut: toISO(form.checkOut),
-        guests: Number(form.guests),
-        note: form.note.trim(),
+        checkIn: toISO(checkIn),
+        checkOut: toISO(checkOut),
+        guests: Number(guests),
+        note: note.trim(),
       });
-      navigate("/bookings");
+      setSuccess("Đặt phòng thành công! Trạng thái đơn: Chờ duyệt.");
     } catch (err) {
-      if (err.status === 401) {
-        navigate("/login", { state: { from: location } });
-        return;
-      }
-      setMessage({ type: "error", text: err.message });
+      setError(err.message);
     } finally {
       setSubmitting(false);
     }
   };
 
+  const handleAddToCart = () => {
+    setError("");
+    setSuccess("");
+
+    const msg = validate();
+    if (msg) {
+      setError(msg);
+      return;
+    }
+
+    const result = addItem({
+      room: room._id,
+      roomName: room.name,
+      roomImage: room.images?.[0],
+      pricePerNight: room.price,
+      maxGuests: room.maxGuests,
+      checkIn: toISO(checkIn),
+      checkOut: toISO(checkOut),
+      guests: Number(guests),
+      nights,
+      totalPrice: total,
+      note: note.trim(),
+    });
+
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    setSuccess("Đã thêm phòng vào giỏ đặt! Bạn có thể tiếp tục chọn phòng hoặc thanh toán.");
+  };
+
   return (
-    <section aria-label="Đặt phòng">
-      <h3 className="bk-title" style={{ marginBottom: 6 }}>
-        Đặt phòng
-      </h3>
-      <p className="bk-muted" style={{ marginBottom: 14 }}>
-        {formatVND(pricePerNight)} / đêm
-      </p>
+    <>
+      <form className="bk-card bk-booking-card" onSubmit={handleBookNow}>
+        <div className="bk-booking-card__head">
+          <div>
+            <h3 style={{ margin: 0, color: "var(--navy-900)" }}>Đặt phòng nhanh</h3>
+            <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+              Tối đa {room?.maxGuests || 1} khách
+            </span>
+          </div>
+          <div className="bk-booking-card__price">
+            <strong>{formatVND(room?.price)}</strong>
+            <span> / đêm</span>
+          </div>
+        </div>
 
-      <div className="bk-grid-2">
+        <div className="bk-grid-2">
+          <label className="bk-field">
+            Nhận phòng
+            <input
+              type="datetime-local"
+              value={checkIn}
+              min={nowLocalInput()}
+              onChange={(e) => setCheckIn(e.target.value)}
+              required
+            />
+          </label>
+          <label className="bk-field">
+            Trả phòng
+            <input
+              type="datetime-local"
+              value={checkOut}
+              min={checkIn || nowLocalInput()}
+              onChange={(e) => setCheckOut(e.target.value)}
+              required
+            />
+          </label>
+        </div>
+
         <label className="bk-field">
-          <span>Nhận phòng</span>
-          <input
-            type="datetime-local"
-            name="checkIn"
-            min={nowLocalInput()}
-            value={form.checkIn}
-            onChange={handleChange}
-          />
+          Số khách lưu trú
+          <div className="bk-stepper">
+            <button
+              type="button"
+              disabled={guests <= 1}
+              onClick={() => setGuests((g) => Math.max(1, g - 1))}
+              aria-label="Giảm số khách"
+            >
+              −
+            </button>
+            <span>
+              {guests} / {room?.maxGuests || 1} khách
+            </span>
+            <button
+              type="button"
+              disabled={guests >= (room?.maxGuests || 1)}
+              onClick={() => setGuests((g) => Math.min(room?.maxGuests || 1, g + 1))}
+              aria-label="Tăng số khách"
+            >
+              +
+            </button>
+          </div>
         </label>
-        <label className="bk-field">
-          <span>Trả phòng</span>
-          <input
-            type="datetime-local"
-            name="checkOut"
-            min={form.checkIn || nowLocalInput()}
-            value={form.checkOut}
-            onChange={handleChange}
+
+        <div>
+          <span
+            style={{
+              display: "block",
+              fontSize: "0.82rem",
+              fontWeight: 600,
+              color: "var(--muted)",
+              marginBottom: 6,
+            }}
+          >
+            Yêu cầu nhanh (tuỳ chọn)
+          </span>
+          <div className="bk-note-chips">
+            {NOTE_CHIPS.map((chip) => {
+              const active = note.includes(chip);
+              return (
+                <button
+                  key={chip}
+                  type="button"
+                  className={`bk-note-chip ${active ? "is-active" : ""}`}
+                  onClick={() => toggleNoteChip(chip)}
+                >
+                  + {chip}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="bk-field">
+          <label htmlFor="booking-note" style={{ color: "var(--muted)" }}>
+            Ghi chú cho chủ nhà
+          </label>
+          <textarea
+            id="booking-note"
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Ví dụ: Check-in trễ lúc 19:00, cần chuẩn bị thêm khăn..."
           />
-        </label>
-      </div>
+        </div>
 
-      <label className="bk-field">
-        <span>Số khách (tối đa {maxGuests})</span>
-        <input
-          type="number"
-          name="guests"
-          min="1"
-          max={maxGuests}
-          value={form.guests}
-          onChange={handleChange}
-        />
-      </label>
+        {nights > 0 && (
+          <div className="bk-breakdown">
+            <div className="bk-breakdown__row">
+              <span>
+                {formatVND(room?.price)} × {nights} đêm
+              </span>
+              <span>{formatVND(total)}</span>
+            </div>
+            <div className="bk-breakdown__row">
+              <span>Phí dịch vụ đặt phòng</span>
+              <span>0 ₫</span>
+            </div>
+            <div className="bk-breakdown__total">
+              <span>Tổng thanh toán dự kiến</span>
+              <span>{formatVND(total)}</span>
+            </div>
+          </div>
+        )}
 
-      <label className="bk-field">
-        <span>Ghi chú cho chủ nhà</span>
-        <textarea
-          name="note"
-          rows="2"
-          maxLength={500}
-          value={form.note}
-          onChange={handleChange}
-        />
-      </label>
+        {hasLocalConflict && (
+          <p className="bk-msg bk-msg--warn" role="status">
+            Khung thời gian vừa chọn có thể trùng với một lịch đã giữ trước đó. Vui lòng kiểm
+            tra danh sách lịch đã đặt hoặc đổi ngày khác.
+          </p>
+        )}
 
-      {nights > 0 && (
-        <p className="bk-total">
-          {nights} đêm × {formatVND(pricePerNight)} ={" "}
-          <strong>{formatVND(total)}</strong>
-        </p>
-      )}
+        {error && (
+          <p className="bk-msg bk-msg--error" role="alert">
+            {error}
+          </p>
+        )}
 
-      {message && (
-        <p role="alert" className={`bk-msg bk-msg--${message.type}`}>
-          {message.text}
-        </p>
-      )}
+        {success && (
+          <div className="bk-msg bk-msg--success" role="status">
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+              <CheckCircleIcon size={16} />
+              <span>{success}</span>
+            </div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <Link to="/cart" className="bk-btn bk-btn--sm bk-btn--ghost">
+                Đi tới giỏ đặt
+              </Link>
+              <Link to="/bookings" className="bk-btn bk-btn--sm">
+                Xem lịch sử đơn
+              </Link>
+            </div>
+          </div>
+        )}
 
-      <div className="bk-actions">
-        <button
-          type="button"
-          className="bk-btn bk-btn--ghost"
-          onClick={handleAddToCart}
-          disabled={!isAvailable || submitting}
-        >
-          Thêm vào giỏ
-        </button>
-        <button
-          type="button"
-          className="bk-btn"
-          onClick={handleBookNow}
-          disabled={!isAvailable || submitting}
-        >
-          {submitting ? "Đang đặt..." : "Đặt phòng ngay"}
-        </button>
-      </div>
-    </section>
+        <div className="bk-actions">
+          <button
+            type="submit"
+            className="bk-btn bk-btn--orange"
+            disabled={submitting || unavailable}
+          >
+            <SparklesIcon size={16} />
+            {submitting ? "Đang gửi..." : "Đặt ngay"}
+          </button>
+          <button
+            type="button"
+            className="bk-btn"
+            disabled={submitting || unavailable}
+            onClick={handleAddToCart}
+          >
+            <CartIcon size={16} />
+            Thêm vào giỏ
+          </button>
+        </div>
+      </form>
+
+      <AuthPromptModal
+        open={showAuthModal}
+        onClose={() => setShowAuthModal(false)}
+        message="Bạn cần đăng nhập để gửi yêu cầu giữ phòng trực tiếp. Hoặc bạn có thể nhấn 'Thêm vào giỏ' để lưu tạm lựa chọn!"
+      />
+    </>
   );
 }

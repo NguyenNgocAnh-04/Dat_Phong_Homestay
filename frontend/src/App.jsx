@@ -1,5 +1,8 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import Navbar from "./components/Navbar";
+import Footer from "./components/Footer";
+import SupportWidget from "./components/SupportWidget";
+import ScrollProgress from "./components/ScrollProgress";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Home from "./pages/Home";
 import RoomDetail from "./pages/RoomDetail";
@@ -16,9 +19,10 @@ import "./styles/booking.css";
 
 export default function App() {
   return (
-    <>
+    <div className="sn-app">
+      <ScrollProgress />
       <Navbar />
-      <div className="container">
+      <div className="sn-main">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/rooms" element={<Home />} />
@@ -85,6 +89,8 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
-    </>
+      <Footer />
+      <SupportWidget />
+    </div>
   );
 }
