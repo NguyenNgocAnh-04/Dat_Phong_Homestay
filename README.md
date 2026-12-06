@@ -27,5 +27,8 @@ cp .env.example .env
 npm install
 npm run dev
 ```
+## Tài khoản admin 
+anhnn.d25.ptit@gmail.com
+HomeStay_2026
 
-Truy cập ứng dụng tại `http://localhost:5173`.
+Truy cập tại https://dat-phong-home-stay.vercel.app 
