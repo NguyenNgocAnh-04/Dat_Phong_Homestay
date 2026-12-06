@@ -43,7 +43,8 @@ Truy cập tại https://dat-phong-home-stay.vercel.app
 ## 2. Phạm Khánh Duy - B25DCCC052:
  	- Chức năng: Quản lý phòng (admin), Hiển thị & Tìm kiếm phòng; phối hợp thiết kế Database.
 - Frontend: Trang chủ/Danh sách phòng, Chi tiết phòng, Trang quản trị (thêm, sửa, xóa phòng), bộ lọc, phân trang. 	
-- Backend: Model Room, /api/rooms (CRUD, kiểm tra dữ liệu, lọc, phân trang, tìm kiếm). 
+- Backend: Model Room, /api/rooms (CRUD, kiểm tra dữ liệu, lọc, phân trang, tìm kiếm).
+- Làm slide 
 
 ## 3. Lê Hoài Vũ - B25DCCC271:
  	- Chức năng: Đặt phòng, lịch sử đặt phòng, quản lý đơn (admin) & thống kê; phối hợp thiết kế Database. 	
