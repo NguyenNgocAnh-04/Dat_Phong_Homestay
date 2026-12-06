@@ -1,19 +1,44 @@
 :root {
-  --ink: #1d2b2f;
-  --muted: #5d6e73;
-  --line: #d7e0e2;
+  color-scheme: light only;
+  --navy-950: #0d2b27;
+  --navy-900: #113b36;
+  --navy-800: #164e47;
+  --navy-700: #1e655b;
+  --royal: #1f6b5f;
+  --royal-soft: #e6f2ef;
+  --sky-50: #faf7f2;
+  --sky-100: #f2ebe0;
+  --sky-200: #e3d8c8;
+  --orange-500: #d9623b;
+  --orange-600: #bf4e29;
+  --orange-300: #e9a559;
+  --orange-soft: #fdf0ea;
+  --emerald-600: #197c5b;
+  --emerald-700: #125d44;
+  --emerald-soft: #e7f5ef;
+  --ink: #182522;
+  --muted: #5a6964;
+  --line: #e2dacd;
   --surface: #ffffff;
-  --bg: #f4f7f8;
-  --accent: #0b6e6e;
-  --accent-hover: #085757;
-  --accent-soft: #e6f4f4;
-  --danger: #b3261e;
-  --danger-soft: #fdecea;
-  --ok: #1d6f42;
-  --ok-soft: #e7f4ec;
-  --warn: #9a6a00;
-  --warn-soft: #fef6e0;
-  --shadow: 0 4px 14px rgba(15, 34, 42, 0.06);
+  --bg: #fbf8f3;
+  --accent: #164e47;
+  --accent-hover: #1f6b5f;
+  --accent-soft: #eef5f2;
+  --danger: #b9382e;
+  --danger-soft: #fdeeee;
+  --ok: #197c5b;
+  --ok-soft: #e7f5ef;
+  --warn: #b05c12;
+  --warn-soft: #fef3e2;
+  --shadow-sm: 0 4px 14px rgba(17, 59, 54, 0.05);
+  --shadow: 0 12px 30px rgba(17, 59, 54, 0.08);
+  --shadow-lg: 0 24px 52px rgba(17, 59, 54, 0.14);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --font-sans: "Be Vietnam Pro", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Lora", Georgia, "Times New Roman", serif;
 }
 
 *,
@@ -22,20 +47,40 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+  background-color: #fbf8f3;
+  color-scheme: light only;
+}
+
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
   color: var(--ink);
+  background-color: #fbf8f3;
   background: var(--bg);
-  line-height: 1.5;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv02", "cv03", "cv04";
+}
+
+::selection {
+  background: rgba(217, 98, 59, 0.22);
+  color: var(--navy-900);
 }
 
 a {
-  color: var(--accent);
+  color: var(--royal);
 }
 
 img {
   max-width: 100%;
   display: block;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { userApi } from "../api/userApi";
 import { useAuth } from "../context/AuthContext";
 import Pagination from "../components/Pagination";
+import ConfirmModal from "../components/ConfirmModal";
+import { TableSkeleton } from "../components/Skeleton";
+import { SearchIcon } from "../components/Icons";
 
 export default function AdminUsersPage() {
   const { user: currentUser } = useAuth();
@@ -13,10 +16,10 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
+  const [confirmTarget, setConfirmTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
     try {
       const res = await userApi.getUsers({
         page,
@@ -25,6 +28,7 @@ export default function AdminUsersPage() {
         role: roleFilter || undefined,
       });
       setData(res.data);
+      setError("");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -33,12 +37,21 @@ export default function AdminUsersPage() {
   }, [page, appliedKeyword, roleFilter]);
 
   useEffect(() => {
-    load();
+    let alive = true;
+    Promise.resolve().then(() => {
+      if (alive) {
+        setLoading(true);
+        load();
+      }
+    });
+    return () => {
+      alive = false;
+    };
   }, [load]);
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(""), 2500);
+    const t = setTimeout(() => setToast(""), 2600);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -48,31 +61,53 @@ export default function AdminUsersPage() {
     setAppliedKeyword(keyword);
   };
 
-  const handleDelete = async (target) => {
-    if (!window.confirm(`Xác nhận xóa tài khoản "${target.fullName}" (${target.email})?`)) {
-      return;
-    }
+  const confirmDelete = async () => {
+    if (!confirmTarget) return;
+    setDeleting(true);
     try {
-      await userApi.deleteUser(target._id);
-      setToast("Đã xóa người dùng");
+      await userApi.deleteUser(confirmTarget._id);
+      setToast("Đã xóa tài khoản người dùng");
+      setConfirmTarget(null);
       if (data.users.length === 1 && page > 1) {
         setPage((p) => p - 1);
       } else {
+        setLoading(true);
         load();
       }
     } catch (err) {
       setError(err.message);
+      setConfirmTarget(null);
+    } finally {
+      setDeleting(false);
     }
   };
+
+  const adminOnPage = data.users.filter((u) => u.role === "admin").length;
+  const userOnPage = data.users.filter((u) => u.role === "user").length;
 
   return (
     <main className="page">
       <header className="top">
         <div>
           <h1>Quản lý người dùng</h1>
-          <p>{data.total} tài khoản trên hệ thống</p>
+          <p>{data.total} tài khoản đang đăng ký trên hệ thống</p>
         </div>
       </header>
+
+      <section className="sn-kpi-grid">
+        <div className="sn-kpi-card">
+          <span>Tổng tài khoản khớp bộ lọc</span>
+          <strong>{data.total}</strong>
+        </div>
+        <div className="sn-kpi-card sn-kpi-card--emerald">
+          <span>Khách hàng (trang hiện tại)</span>
+          <strong>{userOnPage}</strong>
+        </div>
+        <div className="sn-kpi-card sn-kpi-card--orange">
+          <span>Quản trị viên (trang hiện tại)</span>
+          <strong>{adminOnPage}</strong>
+        </div>
+      </section>
 
       <form className="filters" onSubmit={handleSearch}>
         <label>
@@ -98,11 +133,12 @@ export default function AdminUsersPage() {
           </select>
         </label>
         <div className="search-actions">
-          <button className="primary" type="submit">
+          <button className="sn-btn sn-btn--navy sn-btn--sm" type="submit">
+            <SearchIcon size={15} />
             Lọc
           </button>
           <button
-            className="ghost"
+            className="sn-btn sn-btn--outline sn-btn--sm"
             type="button"
             onClick={() => {
               setKeyword("");
@@ -123,61 +159,94 @@ export default function AdminUsersPage() {
       )}
 
       <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Họ tên</th>
-              <th>Email</th>
-              <th>Số điện thoại</th>
-              <th>Vai trò</th>
-              <th>Ngày tạo</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
+        {loading ? (
+          <TableSkeleton rows={5} cols={6} />
+        ) : (
+          <table>
+            <thead>
               <tr>
-                <td colSpan="6" className="empty">
-                  Đang tải danh sách người dùng...
-                </td>
+                <th>Thành viên</th>
+                <th>Email</th>
+                <th>Số điện thoại</th>
+                <th>Vai trò</th>
+                <th>Ngày tạo</th>
+                <th></th>
               </tr>
-            ) : data.users.length === 0 ? (
-              <tr>
-                <td colSpan="6" className="empty">
-                  Không có người dùng nào phù hợp.
-                </td>
-              </tr>
-            ) : (
-              data.users.map((u) => (
-                <tr key={u._id}>
-                  <td className="strong">{u.fullName}</td>
-                  <td>{u.email}</td>
-                  <td>{u.phone}</td>
-                  <td>
-                    <span className={`tag ${u.role}`}>{u.role}</span>
-                  </td>
-                  <td>
-                    {u.createdAt ? new Date(u.createdAt).toLocaleDateString("vi-VN") : "—"}
-                  </td>
-                  <td className="ops">
-                    {String(u._id) !== String(currentUser?._id) && (
-                      <button
-                        type="button"
-                        className="link danger"
-                        onClick={() => handleDelete(u)}
-                      >
-                        Xóa
-                      </button>
-                    )}
+            </thead>
+            <tbody>
+              {data.users.length === 0 ? (
+                <tr>
+                  <td colSpan="6" className="empty">
+                    Không có người dùng nào phù hợp.
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : (
+                data.users.map((u) => {
+                  const initials = (u.fullName || "U")
+                    .trim()
+                    .split(/\s+/)
+                    .slice(-2)
+                    .map((p) => p[0])
+                    .join("")
+                    .toUpperCase();
+                  return (
+                    <tr key={u._id}>
+                      <td className="strong">
+                        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          <span className="sn-avatar-sm">
+                            {u.avatar ? <img src={u.avatar} alt={u.fullName} /> : initials}
+                          </span>
+                          <span>{u.fullName}</span>
+                        </div>
+                      </td>
+                      <td>{u.email}</td>
+                      <td>{u.phone}</td>
+                      <td>
+                        <span className={`tag ${u.role}`}>{u.role}</span>
+                      </td>
+                      <td>
+                        {u.createdAt ? new Date(u.createdAt).toLocaleDateString("vi-VN") : "—"}
+                      </td>
+                      <td className="ops">
+                        {String(u._id) !== String(currentUser?._id) && (
+                          <button
+                            type="button"
+                            className="link danger"
+                            onClick={() => setConfirmTarget(u)}
+                          >
+                            Xóa
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        )}
       </div>
 
-      <Pagination page={page} totalPages={data.totalPages} onChange={setPage} />
+      <Pagination
+        page={page}
+        totalPages={data.totalPages}
+        onChange={(nextPage) => setPage(nextPage)}
+      />
+
+      <ConfirmModal
+        open={Boolean(confirmTarget)}
+        title="Xóa tài khoản người dùng"
+        message={
+          confirmTarget
+            ? `Xác nhận xóa tài khoản "${confirmTarget.fullName}" (${confirmTarget.email})? Thao tác này không thể hoàn tác.`
+            : ""
+        }
+        confirmLabel="Xác nhận xóa"
+        busy={deleting}
+        onConfirm={confirmDelete}
+        onClose={() => setConfirmTarget(null)}
+      />
+
       {toast && (
         <div className="toast" role="status">
           {toast}
