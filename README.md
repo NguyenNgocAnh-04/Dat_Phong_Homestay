@@ -16,7 +16,6 @@ Dự án web Đặt Phòng Homestay xây dựng với **MongoDB, Express, React 
 ```bash
 cd backend
 cp .env.example .env
-# Cập nhật MONGO_URI và JWT_SECRET trong backend/.env
 npm install
 npm run dev
 ```
