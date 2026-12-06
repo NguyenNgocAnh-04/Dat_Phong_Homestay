@@ -28,7 +28,7 @@ npm install
 npm run dev
 ```
 ## Tài khoản admin 
-anhnn.d25.ptit@gmail.com
-HomeStay_2026
+email: anhnn.d25.ptit@gmail.com
+Password: HomeStay_2026
 
 Truy cập tại https://dat-phong-home-stay.vercel.app 
